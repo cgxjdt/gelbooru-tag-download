@@ -73,3 +73,36 @@ def test_颜色开关():
     gb._UI["color"] = False
     assert gb.c("失败", "err") == "失败"
     assert gb.c("x", "不存在的角色") == "x"
+
+
+# ── 设置里的两个开关 + 暂停可关 ──────────────────────────────
+def test_暂停可以整体关掉(monkeypatch):
+    gb._UI.update(tty=True, pause=False)
+    monkeypatch.setattr("builtins.input",
+                        lambda *a, **k: (_ for _ in ()).throw(
+                            AssertionError("关掉暂停后不该再等输入")))
+    gb.pause()          # 不该抛异常、也不该读输入
+
+
+def test_设置在菜单里切换单键模式(monkeypatch):
+    cfg = {"keys": False, "pause": True}
+    gb._UI.update(tty=True, keys=False, pause=True)
+    replies = iter(["keys", "back"])          # 先按「单键模式」，再返回
+    monkeypatch.setattr(gb, "menu", lambda *a, **k: next(replies, "back"))
+    monkeypatch.setattr(gb, "save_config", lambda c: None)
+    monkeypatch.setattr(gb, "log", lambda *a, **k: None)   # 别往测试输出里刷
+    gb.settings_menu(cfg)
+    assert cfg["keys"] is True
+    assert gb._UI["keys"] is True
+
+
+def test_设置在菜单里关暂停提示(monkeypatch):
+    cfg = {"keys": False, "pause": True}
+    gb._UI.update(tty=True, keys=False, pause=True)
+    replies = iter(["pause", "back"])
+    monkeypatch.setattr(gb, "menu", lambda *a, **k: next(replies, "back"))
+    monkeypatch.setattr(gb, "save_config", lambda c: None)
+    monkeypatch.setattr(gb, "log", lambda *a, **k: None)
+    gb.settings_menu(cfg)
+    assert cfg["pause"] is False
+    assert gb._UI["pause"] is False

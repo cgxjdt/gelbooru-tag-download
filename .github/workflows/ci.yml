@@ -60,8 +60,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ruff
-      # 只查"真问题"：未定义名、重复定义、未使用导入、语法相关。
-      # 这个单文件有一堆历史遗留的 f-string 无占位符(F541) / 未使用局部变量(F841)，
-      # 不影响运行，暂不纳入（改它们要动 40 处，风险大于收益）。
-      - name: ruff（未定义名 / 未使用导入 / 语法）
-        run: ruff check --select F821,F811,F401,E9 --output-format=github gelbooru_tag_dl.py tests/
+      # 历史遗留的 49 处空 f-string 与 5 处未使用变量已清掉，这里恢复全量 F 规则
+      - name: ruff（pyflakes 那套规则全开）
+        run: ruff check --select F,E9 --output-format=github gelbooru_tag_dl.py tests/

@@ -1138,7 +1138,7 @@ def _redownload(fetcher, tag, query, out_dir, args, manifest):
             on_disk.add(pid)
     missing = sorted(known - on_disk, reverse=True)      # 从新到旧
 
-    log(f"◆ 强制补回（--redownload）")
+    log("◆ 强制补回（--redownload）")
     log(f"  清单记着 {len(known)} 个")
     log(f"  磁盘上有 {len(on_disk)} 个")
     log(f"  缺失     {len(missing)} 个")
@@ -1156,11 +1156,11 @@ def _redownload(fetcher, tag, query, out_dir, args, manifest):
             log(f"    {pid}")
         if len(missing) > 10:
             log(f"    … 还有 {len(missing) - 10} 个")
-        log(f"\n  确认要补？去掉 --dry-run 再跑一次。")
+        log("\n  确认要补？去掉 --dry-run 再跑一次。")
         return _report(0, 0, 0, 0, out_dir, fetcher, t0)
 
     log(f"\n  预计 {_fmt_hours(len(missing) * 2, speed=getattr(args, 'speed', None))}（按「{speed_label(getattr(args, 'speed', None))}」档，每个 2 次请求：查信息 + 下载）。")
-    log(f"  从新到旧补。想停随时停，下次接着补。")
+    log("  从新到旧补。想停随时停，下次接着补。")
 
     ok = fail = n_ani = 0
     failed_ids = []
@@ -1189,7 +1189,7 @@ def _redownload(fetcher, tag, query, out_dir, args, manifest):
 
     if failed_ids:
         log(f"\n  ⚠ 有 {len(failed_ids)} 个没补成功，下次再跑 --redownload 会重试。")
-    log(f"\n  清单没有改动（本来就记着这些 ID）。")
+    log("\n  清单没有改动（本来就记着这些 ID）。")
     _stash_failures(out_dir, tag, failed_ids)
     return _report(ok, 0, fail, n_ani, out_dir, fetcher, t0)
 
@@ -1215,7 +1215,7 @@ def _incremental(fetcher, tag, query, out_dir, args, manifest, state_file):
     """
     max_id = manifest.get("max_id")
     known = known_ids(manifest)
-    loc, arch = known, set()
+    arch = set()
     log(f"↻ 清单记着 {len(known)} 个已下载")
     log(f"  上次最大 ID = {max_id}")
     if manifest.get("checkpoints"):
@@ -1295,7 +1295,7 @@ def _incremental(fetcher, tag, query, out_dir, args, manifest, state_file):
             manifest["max_id"] = orig_max_id if orig_max_id else manifest.get("max_id")
             manifest["newest_complete"] = False
             log(f"  · 还没扫完，下次补新会从 ID {orig_max_id} 之后重扫"
-                f"（已下的自动跳过）")
+                "（已下的自动跳过）")
         save_manifest(out_dir, manifest)
     _stash_failures(out_dir, tag, failed_ids)
     _drop_state(state_file)
@@ -1341,7 +1341,7 @@ def _older(fetcher, tag, query, out_dir, args, manifest, state_file):
     total_have = len(loc | arch)
     limit = getattr(args, "max_files", None)
 
-    log(f"◆ 继续往更早的方向下（older）")
+    log("◆ 继续往更早的方向下（older）")
     log(f"  已下载 {total_have} 个" + (f"（已归档 {len(arch)}）" if arch else ""))
     if min_id:
         log(f"  目前最早的一张 ID = {min_id}")
@@ -1402,7 +1402,7 @@ def _older(fetcher, tag, query, out_dir, args, manifest, state_file):
             log("  ✓ 历史部分已全部下完")
         else:
             manifest["oldest_complete"] = False
-            log(f"  · 还没到头，下次用 --mode older 继续往回下")
+            log("  · 还没到头，下次用 --mode older 继续往回下")
         _finalize_manifest(manifest, tag, query,
                                     manifest_query=getattr(args, "_manifest_query", None))
         save_manifest(out_dir, manifest)
@@ -1439,7 +1439,7 @@ def _fill_gaps(fetcher, tag, query, out_dir, args, manifest, state_file):
         save_manifest(out_dir, manifest)
         return _report(0, 0, 0, 0, out_dir, fetcher, time.time())
 
-    log(f"\n◆ 补漏模式（--mode gaps）")
+    log("\n◆ 补漏模式（--mode gaps）")
     log(f"  扫描区间：ID {start+1} … {hi}")
     log(f"  已下载 {len(known)} 个，遇到会跳过，只补缺的")
     # 请求数按「区间内帖子数」算，不是 ID 跨度 ——
@@ -1490,7 +1490,7 @@ def _fill_gaps(fetcher, tag, query, out_dir, args, manifest, state_file):
     if not args.dry_run:
         if gap_pos >= hi:
             manifest["gap_pos"] = None
-            log(f"\n  ✓ 已扫完整段，没有漏的了。")
+            log("\n  ✓ 已扫完整段，没有漏的了。")
         else:
             manifest["gap_pos"] = gap_pos
             log(f"\n  · 本次扫到 ID {gap_pos}，下次可继续补漏")
@@ -1513,9 +1513,7 @@ def _oldest(fetcher, tag, query, out_dir, args, manifest=None, state_file=None):
                     "count": 0, "min_id": None, "max_id": None,
                     "checkpoints": [], "complete": False,
                     "newest_complete": False, "oldest_complete": False}
-    known = known_ids(manifest)
     arch = set()
-    loc = known
     limit = getattr(args, "max_files", None)
 
     # 正序模式用自己的进度字段，跟 descending 那套互不干扰
@@ -1524,14 +1522,14 @@ def _oldest(fetcher, tag, query, out_dir, args, manifest=None, state_file=None):
         # 历史部分下完了，从已有内容之后接着往新走
         start = manifest.get("max_id")
 
-    log(f"◆ 从最早的开始往新的方向下（oldest，sort:id:asc）")
+    log("◆ 从最早的开始往新的方向下（oldest，sort:id:asc）")
     if start:
         log(f"  已下到 ID = {start}，从那之后继续")
     else:
-        log(f"  从最早的一张开始")
+        log("  从最早的一张开始")
     log(f"  {'本次最多下 ' + str(limit) + ' 个' if limit else '下完为止'}")
 
-    log(f"\n  正在从最早处开始拉取…")
+    log("\n  正在从最早处开始拉取…")
     t0 = time.time()
 
     ok = skip = fail = n_ani = n_arch = 0
@@ -1602,7 +1600,7 @@ def _top_scored(fetcher, tag, query, out_dir, args, manifest):
     """
     limit = getattr(args, "max_files", None) or 2000
     known = known_ids(manifest)
-    log(f"◆ 按评分从高到低下（sort:score:desc）")
+    log("◆ 按评分从高到低下（sort:score:desc）")
     log(f"  清单记着 {len(known)} 个已下载，这些会跳过")
     log(f"  本次最多 {limit} 个")
 
@@ -1661,9 +1659,9 @@ def _verify(fetcher, tag, query, out_dir, args, manifest, state_file):
     用途：① 怀疑旧图被补打了这个标签 ② 怀疑误删了文件想补回来
     """
     known = known_ids(manifest)
-    log(f"◆ 全量校验模式（--verify）")
+    log("◆ 全量校验模式（--verify）")
     log(f"  清单记着 {len(known)} 个已下载")
-    log(f"\n  边拉列表边比对，发现缺的就立刻补下…")
+    log("\n  边拉列表边比对，发现缺的就立刻补下…")
 
     t0 = time.time()
     ok = skip = fail = n_ani = n_arch = 0
@@ -1675,7 +1673,6 @@ def _verify(fetcher, tag, query, out_dir, args, manifest, state_file):
     # 老做法是先拉完全部列表（百万级要几小时，期间一张图没下，断了还得重来）
     for page_posts, lo, hi, done in iter_posts_paged(
             fetcher, query, "desc", max_pages=args.max_pages):
-        page_ids = set()
         todo = []
         for p in page_posts:
             pid = p.get("id")
@@ -1704,7 +1701,7 @@ def _verify(fetcher, tag, query, out_dir, args, manifest, state_file):
 
     gone_ids = known - site_ids             # 清单有、线上没了 → 被删了
 
-    log(f"\n  比对结果：")
+    log("\n  比对结果：")
     log(f"    线上共 {len(site_ids)} 个（耗时 {(time.time()-t0)/60:.1f} 分钟）")
     log(f"    清单里没有的（新帖/补标签）：{missing_total} 个")
     log(f"    线上已删除的（可忽略）    ：{len(gone_ids)} 个")
@@ -1918,7 +1915,7 @@ def show_status(root):
     n_ig = len(scan_ignored(root))
     if n_ig:
         log(f"\n（有 {n_ig} 个标签被你选过「先不下了」，"
-            f"回主菜单可以恢复）")
+            "回主菜单可以恢复）")
 
 
 def scan_ignored(root):
@@ -2034,7 +2031,7 @@ def _full(fetcher, tag, query, out_dir, args, state_file, manifest=None):
     if cursor:
         have = len([f for f in out_dir.iterdir() if not f.name.startswith(".")])
         log(f"↻ 发现上次进度（已存 {have} 个文件），从断点继续，不重复扫描。")
-        log(f"  （想从头重来：运行时加 --fresh）")
+        log("  （想从头重来：运行时加 --fresh）")
 
     seen = set()
     ok = skip = fail = n_ani = 0
@@ -2147,8 +2144,8 @@ def _full(fetcher, tag, query, out_dir, args, state_file, manifest=None):
         # 不是意外中断，所以记一笔，待办列表里就不再提醒了。
         manifest["capped"] = True
         log(f"  · 本次只下了最新的一批（上限 {args.max_files}），"
-            f"历史部分还没下")
-        log(f"    下次想继续往更早的方向下：  --mode older")
+            "历史部分还没下")
+        log("    下次想继续往更早的方向下：  --mode older")
     else:
         log("  ⚠ 还有失败的没补上，清单先不标记完整，下次会继续补")
     flush()
@@ -2564,13 +2561,14 @@ def hr(ch="─"):
 #   ② 下载进度压成一行原地刷新，不再往屏幕上刷几百行历史
 #   ③ 只给成功/失败/警告/标题上色，正文保持原色，避免花屏
 _UI = {"tty": False, "color": False, "clear": False,
-       "verbose": False, "keys": False, "ctx": {}}
+       "verbose": False, "keys": False, "pause": True, "ctx": {}}
 
 _ROLE = {"ok": "32", "err": "31", "warn": "33",
          "title": "36", "dim": "90", "acc": "35"}
 
 
-def ui_init(no_color=False, no_clear=False, verbose=False, keys=False):
+def ui_init(no_color=False, no_clear=False, verbose=False, keys=False,
+            pause=True):
     """在 main() 里调一次。非 TTY 自动退化（日志/管道场景不画花）。"""
     try:
         _UI["tty"] = bool(sys.stdout.isatty())
@@ -2582,6 +2580,8 @@ def ui_init(no_color=False, no_clear=False, verbose=False, keys=False):
     _UI["verbose"] = bool(verbose)
     # 单键模式：只做单字符选项，遇到输入法异常会自动退回行模式
     _UI["keys"] = bool(keys and _UI["tty"])
+    # 关掉「按回车继续」：输出会被下一屏冲掉，适合不在乎中间过程的人
+    _UI["pause"] = bool(pause)
 
 
 def c(text, role=""):
@@ -3807,8 +3807,8 @@ def iter_top_scored(fetcher, query, max_items, max_pages=20000):
     # 循环跑完还没 return = 撞到官方上限了
     if max_items is None or got < (max_items or 0):
         log(f"\n  ⚠ 已到 Gelbooru 的深度上限（pid={hard_cap}，最多 {hard_cap * PAGE_SIZE + PAGE_SIZE} 条）")
-        log(f"    这是站点硬限制，不是脚本问题，也不是网络问题。")
-        log(f"    想下更多 → 改用「从最新开始下」或「补旧」，那两种不受此限制。")
+        log("    这是站点硬限制，不是脚本问题，也不是网络问题。")
+        log("    想下更多 → 改用「从最新开始下」或「补旧」，那两种不受此限制。")
 
 
 def fetch_posts_paged(fetcher, query, direction="desc", since=None,
@@ -4005,7 +4005,7 @@ def choose_speed(cur, title="选速度"):
     # 速度菜单按新档显示、下载向导还按旧档估算，会让人以为改了没生效
     set_cur_speed(cur)
     for _l in wrap_disp(f"{title}（都有随机抖动，"
-                        f"每 20~200 次请求会休息一会儿）"):
+                        "每 20~200 次请求会休息一会儿）"):
         log(_l.strip())
     # 必须说清楚：档位管的是「请求之间的等待」，不是下载有多快。
     # 不说的话用户会按字面理解成「每秒真能下 3 张」，
@@ -4081,7 +4081,7 @@ def menu(prompt, options, default="1", allow_back=True, print_opts=True):
         if single:
             # 单键模式：按一下就执行，不用回车
             sys.stdout.write(f"\n▸ {prompt}（回车 = {default}，q 退出）")
-            sys.stdout.write(f"\n  > ")
+            sys.stdout.write("\n  > ")
             sys.stdout.flush()
             k = _read_key()
             if k is None:            # 读不到键 → 本次退回行模式
@@ -4125,7 +4125,7 @@ def pause():
 
     非 TTY（重定向/日志）直接跳过 —— 否则会把 input() 的报错刷进日志。
     """
-    if not _UI["tty"]:
+    if not _UI["tty"] or not _UI["pause"]:
         return
     if _UI["keys"]:
         sys.stdout.write(c("\n  …按任意键继续", "dim"))
@@ -4270,25 +4270,25 @@ def _ask_resume(tag, site_total, m, is_first, speed=None):
         log(f"  │  站上共 {site_total} 个，还差约 {max(0, site_total - have)} 个")
     log(f"  │  上次更新 {updated}")
     if finished:
-        log(f"  │  状态：已下齐（历史 + 最新都到底了）")
+        log("  │  状态：已下齐（历史 + 最新都到底了）")
     elif done_new:
-        log(f"  │  状态：只下了最新的一批，更旧的还没下")
+        log("  │  状态：只下了最新的一批，更旧的还没下")
     elif done_old:
-        log(f"  │  状态：下了较早的一批，最新端还没下")
+        log("  │  状态：下了较早的一批，最新端还没下")
     log(box_bottom())
 
     opts = []
     if not (done_old and done_new):
         opts.append((f"补最新的（{max_id} 之后新发的）    几秒就好", "newer"))
         if not done_old:
-            opts.append((f"补更早的（补齐历史）              大标签推荐", "older"))
-        opts.append((f"补高评分的（按分数从高到低）", "score"))
-        opts.append((f"补漏（把中间断掉的补上）", "gaps"))
-        opts.append((f"从最早的一张开始，正序往下", "oldest"))
+            opts.append(("补更早的（补齐历史）              大标签推荐", "older"))
+        opts.append(("补高评分的（按分数从高到低）", "score"))
+        opts.append(("补漏（把中间断掉的补上）", "gaps"))
+        opts.append(("从最早的一张开始，正序往下", "oldest"))
     else:
         opts.append((f"补最新的（{max_id} 之后新发的）    几秒就好", "newer"))
-        opts.append((f"补高评分的（按分数从高到低）", "score"))
-        opts.append((f"补漏（把中间断掉的补上）", "gaps"))
+        opts.append(("补高评分的（按分数从高到低）", "score"))
+        opts.append(("补漏（把中间断掉的补上）", "gaps"))
     opts.append(("全量重扫（最慢，一般不用）", "all"))
     opts.append(("跳过这个标签", "skip"))
 
@@ -4305,7 +4305,7 @@ def _ask_resume(tag, site_total, m, is_first, speed=None):
         return (tag, "all", None, "id")
     if pick == "gaps":
         log(f"  · 会从已下载的最早一张（{min_id}）往新扫，"
-            f"遇到下过的跳过，只补缺的")
+            "遇到下过的跳过，只补缺的")
         return (tag, "gaps", None, "id")
     if pick == "score":
         cap = None
@@ -4416,7 +4416,7 @@ def diag_manifest(cfg, name=None):
         log(f"  清单      {len(ids)} 个")
         log(f"  ID 范围   {lo} … {hi}（跨度 {span}）")
         log(f"  ID 密度   {dens:.1f}%   ← 不是 100% 很正常，"
-            f"空档基本都是别的标签的图")
+            "空档基本都是别的标签的图")
 
         # 收集磁盘文件
         files = []
@@ -5199,7 +5199,6 @@ def export_wizard(cfg):
         batch = st.get("batch", "")
         picked = st.get("tags") or []
         order = st.get("order") or []
-        info_done = st.get("info_done", False)
         for _l in wrap_disp("接着上次：%s" % st.get("batch", "")):
             log(_l)
     else:
@@ -5233,7 +5232,6 @@ def export_wizard(cfg):
             return
         for _l in wrap_disp("已建好：%s" % dst):
             log(_l)
-        info_done = False
 
         # 要不要记进总索引（试导的时候可以关掉，免得把测试批次混进真索引）
         _def_idx = cfg.get("export_index", True)
@@ -5554,7 +5552,11 @@ def settings_menu(cfg):
              f"已屏蔽 {_bn} 个" if _bn else "（未设置）"),
             ("13", "改文件名（标签_ID 或 纯 ID）", "renf", ""),
             ("14", "导出到临时文件夹（移动，打包上传用）", "exp", ""),
-            ("15", "返回主菜单", "back", ""),
+            ("16", "单键模式", "keys",
+             "开（按键即选）" if _UI["keys"] else "关（要按回车）"),
+            ("17", "暂停提示", "pause",
+             "开（每屏停一下）" if _UI["pause"] else "关（不打断）"),
+            ("18", "返回主菜单", "back", ""),
         ]
         for _k, _lbl, _act, _val in rows:
             if _val:
@@ -5563,11 +5565,25 @@ def settings_menu(cfg):
                 log_opt(_k, _lbl)
         c = menu("改哪一项？",
                  [(k, lbl, act) for k, lbl, act, _v in rows],
-                 default="15", allow_back=False, print_opts=False)
+                 default="18", allow_back=False, print_opts=False)
         if c is HOME or c == "back":
             return
 
-        if c == "del":
+        if c == "keys":
+            cfg["keys"] = not bool(cfg.get("keys"))
+            _UI["keys"] = bool(cfg["keys"] and _UI["tty"])
+            save_config(cfg)
+            log("  ✓ 单键模式已" + ("开启：菜单按一下键就执行"
+                                   if _UI["keys"] else "关闭：改回按回车"))
+
+        elif c == "pause":
+            cfg["pause"] = not bool(cfg.get("pause", True))
+            _UI["pause"] = bool(cfg["pause"])
+            save_config(cfg)
+            log("  ✓ 暂停提示已" + ("开启" if _UI["pause"]
+                                   else "关闭：不再每屏停一下"))
+
+        elif c == "del":
             delete_tags_wizard(cfg)
 
         elif c == "bl":
@@ -5906,7 +5922,7 @@ def download_wizard(cfg, redownload=False, preset_tags=None,
             _nbl = len(norm_blacklist(cfg.get("blacklist") or []))
             if _nbl:
                 for _l in wrap_disp(f"（已按黑名单过滤 {_nbl} 个标签，"
-                                    f"下面的数量是扣过的）"):
+                                    "下面的数量是扣过的）"):
                     log("  " + _l.strip())
             fetcher = Fetcher(key, uid, speed=cfg.get("speed", "safe"),
                               proxy=proxy)
@@ -5929,13 +5945,13 @@ def download_wizard(cfg, redownload=False, preset_tags=None,
                             for _l in wrap_disp(
                                     f"↳「{t}」没结果，已自动换成多词标签"
                                     f"「{_mg}」（{_mn} 个）。空格隔开的是多个标签，"
-                                    f"标签自身的空格要写成下划线。",
+                                    "标签自身的空格要写成下划线。",
                                     indent=6):
                                 log(_l)
                             go = "recheck"
                             break
                         for _l in wrap_disp(f"⚠ 「{t}」没有结果，已跳过。"
-                                            f"去 Gelbooru 核对拼写。",
+                                            "去 Gelbooru 核对拼写。",
                                             indent=6):
                             log(_l)
                         continue
@@ -6685,7 +6701,6 @@ def fill_gaps_wizard(cfg):
             pause()
             return HOME
         chosen = [code_map[all_codes[i]] for i in idx]
-    is_all = len(chosen) == len(rows)
 
     sel_est = sum(tag_of[n][3] for n in chosen if n in tag_of)
     if sel_est >= 50 or len(chosen) >= 10:
@@ -7096,7 +7111,7 @@ def older_wizard(cfg):
     chosen = [cands[i][0] for i in idx]
     if len(chosen) == len(cands) and len(cands) > 3:
         log(f"\n  ⚠ 要补全部 {len(cands)} 个标签，补旧一次几小时，"
-            f"全开可能跑很久")
+            "全开可能跑很久")
         log("  确定吗？回车 = 取消，输 y 继续")
         c = ask_nav("", "")
         if str(c).strip().lower() not in ("y", "yes"):
@@ -7271,8 +7286,8 @@ def retry_failed_wizard(cfg):
         log(f"   {i:>2}) {name[:26]:<28} {n:>4} 个   最近 {last}")
 
     log(f"\n  直接回车 = 全部重试（{total} 个，约 {total * 2} 次请求）")
-    log(f"  只重试某几个，填编号，如 1,3")
-    log(f"  也可以打标签名，空格隔开")
+    log("  只重试某几个，填编号，如 1,3")
+    log("  也可以打标签名，空格隔开")
 
     v = ask_nav("重试哪些？")
     if v is BACK or v is HOME:
@@ -7359,7 +7374,7 @@ def _retry_failed(fetcher, tag, out_dir, args, manifest):
         tries = int(it.get("tries", 1))
         if tries >= 5:
             log(f"  · id={pid} 已失败 {tries} 次，先跳过"
-                f"（可能原帖已删除，可在文件夹里手动删掉这条）")
+                "（可能原帖已删除，可在文件夹里手动删掉这条）")
             still.append(it)
             continue
         # 按 ID 重新查帖子信息（URL 可能变，别信旧的）
@@ -7585,7 +7600,7 @@ def update_wizard(cfg):
         log(f"\n  直接回车 = 全部补（{len(idx_small)} 个，合计 "
             f"{tot_all} 张，约 {_hms(tot_all)}）")
         if code_small:
-            log(f"  也可以填短码挑着补，比如 a1 或 a1-a3"
+            log("  也可以填短码挑着补，比如 a1 或 a1-a3"
                 f"（可用 {code_small[0]}~{code_small[-1]}）")
         log_opt("0", "回主菜单（先不补）")
         raw = (ask_nav("补哪些？") or "").strip()
@@ -7650,7 +7665,7 @@ def update_wizard(cfg):
             chosen = idx_small + idx_big
             cap = None
             raw3 = (ask_nav(
-                f"大标签各下多少？（回车=2000，0=不限）", "2000") or "").strip()
+                "大标签各下多少？（回车=2000，0=不限）", "2000") or "").strip()
             if raw3 in (BACK, HOME):
                 return HOME
             if raw3.isdigit():
@@ -7828,9 +7843,9 @@ def ask_min_score(fetcher, query, tag, saved=None):
             if p and p >= 1:
                 log(f"  │    ≥{th:<4} 约 {p}%")
     else:
-        log(f"  │  （样本太少，跳过统计）")
+        log("  │  （样本太少，跳过统计）")
     log(box_bottom())
-    log(f"\n  ⚠ 提醒：G 站评分每天才更新一次，且官方论坛承认")
+    log("\n  ⚠ 提醒：G 站评分每天才更新一次，且官方论坛承认")
     for _l in wrap_disp("「某些题材会被自动打负分」，"
                         "所以它只是参考，不是质量标准。", indent=5):
         log(_l)
@@ -7938,7 +7953,7 @@ def _stash_failures(out_dir, tag, failed_ids, fetched_posts=None):
     LAST_ERRORS.clear()
     if n:
         log(f"\n  ⚠ 有 {n} 个没下成功，已记在失败队列里。")
-        log(f"    下次主菜单选「重试失败的」就能单独补，不用重扫。")
+        log("    下次主菜单选「重试失败的」就能单独补，不用重扫。")
     return n
 
 
@@ -8034,8 +8049,8 @@ def _ask_limit(tag, site_total, is_first=True, speed=None):
         return (tag, None, None, "id")
 
     # 先问按什么顺序 —— 默认从最新开始（用户明确要求），评分优先是可选的
-    log(f"\n  按什么顺序下？")
-    log(f"    （大标签的话，「评分最高」往往比「最新」更值得收）")
+    log("\n  按什么顺序下？")
+    log("    （大标签的话，「评分最高」往往比「最新」更值得收）")
     order = menu("选顺序", [("从最新开始下（默认）", "id"),
                              ("按评分从高到低下", "score")],
                  default="1", allow_back=True)
@@ -8275,6 +8290,8 @@ def build_argparser():
                     help="强制补回：清单记着但磁盘上没有的，全部重新下载（误删时用）")
     ap.add_argument("--verify", action="store_true",
                     help="全量校验：只拉列表比对，补回清单里漏掉的（不重复下载）")
+    ap.add_argument("--no-pause", action="store_true",
+                    help="关掉「按回车继续」，一屏接一屏直接跑（中间输出会一闪而过）")
     ap.add_argument("--keys", action="store_true",
                     help="单键模式：菜单按一下键就执行，不用回车（手机上有用）")
     ap.add_argument("--no-color", action="store_true",
@@ -8309,7 +8326,8 @@ def main():
     set_blacklist(cfg.get("blacklist") or [])
 
     if len(sys.argv) == 1:
-        ui_init(keys=bool(cfg.get("keys")))
+        ui_init(keys=bool(cfg.get("keys")),
+                pause=bool(cfg.get("pause", True)))
         args = interactive(cfg)
         # 向导可能返回 None（比如没配凭据就退出了）。
         # 不管它的话下一行 args.speed 会直接崩，看得人一头雾水。
@@ -8321,7 +8339,9 @@ def main():
         ui_init(getattr(args, "no_color", False),
                 getattr(args, "no_clear", False),
                 getattr(args, "verbose", False),
-                getattr(args, "keys", False) or bool(cfg.get("keys")))
+                getattr(args, "keys", False) or bool(cfg.get("keys")),
+                not getattr(args, "no_pause", False)
+                and bool(cfg.get("pause", True)))
         if args.diagnose:
             diagnose(cfg)
             return
