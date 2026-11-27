@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: 测试 (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install requests pytest
+
+      - name: 语法检查（单文件必须能编译）
+        run: python -m py_compile gelbooru_tag_dl.py
+
+      - name: 单元测试（纯函数，不联网）
+        run: python -m pytest -q
+
+      - name: CLI 冒烟（--help 能正常退出）
+        run: python gelbooru_tag_dl.py --help > /dev/null
+
+      - name: 检查没有硬编码凭据
+        run: |
+          if grep -nE '[0-9a-f]{40,}' gelbooru_tag_dl.py; then
+            echo "::error::脚本里出现超长十六进制串，检查是否硬编码了 API Key / 令牌"
+            exit 1
+          fi
+          echo "未发现硬编码凭据"
+
+  lint:
+    name: 静态检查（ruff）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff
+      - name: ruff（只查真问题：未定义名 / 未使用导入 / 语法错误）
+        run: ruff check --select F,E9 --output-format=github gelbooru_tag_dl.py tests/

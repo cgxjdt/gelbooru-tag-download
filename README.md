@@ -1,5 +1,7 @@
 # gbdl · Gelbooru 标签下载器（Termux / 安卓）
 
+[![CI](https://github.com/cgxjdt/gelbooru-tag-download/actions/workflows/ci.yml/badge.svg)](https://github.com/cgxjdt/gelbooru-tag-download/actions/workflows/ci.yml)
+
 > 按标签把 Gelbooru 上的图片和视频批量存到手机：断点续传、不重复下载、不会把站刷崩。
 > 单文件、零第三方依赖（只要 `requests`）、手机 Termux 里一行命令启动。
 
@@ -163,6 +165,15 @@ A：这是 Python 脚本，需要 Python 运行时；Termux 是安卓上最省�
 - 与 Gelbooru 官方无关，未获其背书。请遵守站点条款与当地法律，尊重画师与版权方。
 - 默认限速已经很保守，但仍请注意不要对站点造成压力。
 - 本工具由 **AI 辅助生成**并在真机（Termux / Android）上测试过；不提供任何担保。
+
+## 开发
+
+```bash
+python -m pip install requests pytest
+python -m pytest -q          # 纯函数与本地状态测试，不联网
+```
+
+CI 每次 push 会跑：语法编译、单元测试、`--help` 冒烟、`ruff` 静态检查（未定义名/未使用导入）、以及「脚本里没有硬编码凭据」的扫描。
 
 ## 授权
 
