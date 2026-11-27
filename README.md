@@ -97,6 +97,8 @@ gbdl --diagnose                         # 网络体检
 | `--speed {safe,normal,fast2,fast3,fast4}` | 请求间隔，默认 `safe` |
 | `--workers N` | 并发下载线程，默认 1（建议 2–4，上限 8） |
 | `-v/--verbose` | 逐个文件打印详情（默认只刷一行进度） |
+| `--keys` | 单键模式：菜单按一个键就执行，不用回车 |
+| 断点续传（默认开启） | 半截的 `.part` 会用 HTTP Range 接着下，不再整张重来 |
 | `--no-color` / `NO_COLOR=1` | 关颜色 |
 | `--no-clear` | 不清屏，保留滚动历史 |
 | `--max-files N` | 每个标签最多下多少 |

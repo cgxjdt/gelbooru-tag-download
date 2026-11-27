@@ -378,20 +378,20 @@ class Fetcher:
                  "  User ID 必须是纯数字，不是用户名。\n"
                  "  想重新填？执行：rm ~/.gelbooru_dl.json 然后重跑。")
 
-    def get(self, url, params=None, stream=False):
+    def get(self, url, params=None, stream=False, headers=None):
         """走 API：带上 api_key / user_id。"""
         p = dict(self.base_params)
         if params:
             p.update(params)
-        return self._fetch(url, p, stream)
+        return self._fetch(url, p, stream, headers=headers)
 
-    def get_raw(self, url, stream=False):
+    def get_raw(self, url, stream=False, headers=None):
         """走 CDN 直链：**不带**凭据。
 
         图片主机不认 api_key，带上只会让凭据出现在图片服务器的日志
         （以及代理/VPN 的日志）里，白白扩大暴露面。
         """
-        return self._fetch(url, {}, stream)
+        return self._fetch(url, {}, stream, headers=headers)
 
     def _on_success(self):
         with self._stat:
@@ -422,13 +422,13 @@ class Fetcher:
             log(f"    ⚠ HTTP {code} 被限流。自动降速到 {self.delay:.1f}s，"
                 f"冷却 {wait:.0f}s（累计 {self.limited} 次）{extra}")
 
-    def _fetch(self, url, params, stream):
+    def _fetch(self, url, params, stream, headers=None):
         tries = 0
         while True:
             self._wait()
             tries += 1
             try:
-                r = self._session().get(url, params=params,
+                r = self._session().get(url, params=params, headers=headers,
                                         timeout=self.timeout, stream=stream)
             except requests.RequestException as e:
                 if tries >= self.MAX_TRIES:
@@ -621,7 +621,34 @@ def file_path_for(post, out_dir):
     return out_dir / f"{pid}{ext}"
 
 
-def download_one(fetcher, post, out_dir, min_bytes=1024):
+def _content_range_total(v):
+    """从 "bytes 100-199/1000" 里取**总长度**；拿不到（"*"）返回 None。"""
+    try:
+        total = str(v).rsplit("/", 1)[1].strip()
+        return int(total) if total.isdigit() else None
+    except Exception:
+        return None
+
+
+def _head_of(path, n=64):
+    """读文件开头几个字节 —— 续传时要拿已有内容做"是不是网页"的判定。"""
+    try:
+        with open(path, "rb") as f:
+            return f.read(n)
+    except OSError:
+        return b""
+
+
+def download_one(fetcher, post, out_dir, min_bytes=1024, allow_resume=True):
+    """下载一个文件；支持从 .part 续传。
+
+    续传流程：
+      1. 有 .part 且非空 → 发 `Range: bytes=<已有字节>-`
+      2. 服务器回 206 → 追加写（真续传）
+      3. 服务器回 200 → 说明不支持 Range，只能从头写（清空重来）
+      4. 回 416 → .part 比远端文件还大（文件换了/损坏），丢掉重下一次
+    网络中断时**保留** .part，下次接着下 —— 这正是省流量的地方。
+    """
     pid = post.get("id")
     url = target_url(post)
     if not url:
@@ -640,27 +667,52 @@ def download_one(fetcher, post, out_dir, min_bytes=1024):
         Path(out_dir).mkdir(parents=True, exist_ok=True)
     except Exception:
         pass
+
+    have = 0
+    if allow_resume:
+        try:
+            if tmp.exists():
+                have = tmp.stat().st_size
+        except OSError:
+            have = 0
+    headers = {"Range": "bytes=%d-" % have} if have > 0 else None
+
     try:
         # 下载走 CDN 直链：不带 api_key（那边不认，只会把凭据写进日志）
-        r = fetcher.get_raw(url, stream=True)
+        r = fetcher.get_raw(url, stream=True, headers=headers)
         ctype = (r.headers.get("content-type") or "").lower()
         if ctype.startswith("text/") or "html" in ctype or "json" in ctype:
             r.close()
             log(f"    ⚠ id={pid} 返回的是网页不是文件（{ctype}），跳过")
             LAST_ERRORS[pid] = "返回网页"
             return "fail", 0
+        if have and r.status_code == 206:
+            total = _content_range_total(r.headers.get("content-range"))
+            if total is not None and total <= have:
+                # 远端文件变小了（换过文件），已有的 .part 作废
+                tmp.unlink(missing_ok=True)
+                return download_one(fetcher, post, out_dir, min_bytes,
+                                    allow_resume=False)
+            log(f"    ↻ 续传 id={pid}：从 {human(have)} 接着下")
+            mode = "ab"
+        else:
+            if have:
+                log(f"    ↳ id={pid} 服务器不支持续传，从头下载")
+            have = 0
+            mode = "wb"
         written = 0
-        head = b""
-        with open(tmp, "wb") as f:
+        head = _head_of(tmp) if have else b""
+        with open(tmp, mode) as f:
             for chunk in r.iter_content(1 << 16):
                 if chunk:
                     if not head:
                         head = chunk[:64]
                     f.write(chunk)
                     written += len(chunk)
-        if written < min_bytes:
+        total_bytes = have + written
+        if total_bytes < min_bytes:
             tmp.unlink(missing_ok=True)
-            log(f"    ⚠ 文件过小({written}B)，丢弃")
+            log(f"    ⚠ 文件过小({total_bytes}B)，丢弃")
             LAST_ERRORS[pid] = "文件过小"
             return "fail", 0
         # 200 + HTML 错误页常常 >1KB，只看大小会把错误页当图片永久入账
@@ -678,11 +730,25 @@ def download_one(fetcher, post, out_dir, min_bytes=1024):
             pass
         return "ok", written
     except FetchGiveUp:
-        tmp.unlink(missing_ok=True)
+        # 保留 .part：下次还能接着下
         LAST_ERRORS[pid] = "重试到上限"
         return "fail", 0
+    except requests.HTTPError as e:
+        code = getattr(getattr(e, "response", None), "status_code", 0)
+        if have and code == 416:
+            # .part 比远端文件还长（文件被换过）：丢掉，从头来一次
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            if allow_resume:
+                return download_one(fetcher, post, out_dir, min_bytes,
+                                    allow_resume=False)
+        log(f"    ✗ 失败 HTTP {code} id={pid}")
+        LAST_ERRORS[pid] = "HTTP %s" % code
+        return "fail", 0
     except Exception as e:
-        tmp.unlink(missing_ok=True)
+        # 网络中断：**不删** .part，下次续传
         log(f"    ✗ 失败 {type(e).__name__}: {e}")
         LAST_ERRORS[pid] = type(e).__name__
         return "fail", 0
@@ -2498,13 +2564,13 @@ def hr(ch="─"):
 #   ② 下载进度压成一行原地刷新，不再往屏幕上刷几百行历史
 #   ③ 只给成功/失败/警告/标题上色，正文保持原色，避免花屏
 _UI = {"tty": False, "color": False, "clear": False,
-       "verbose": False, "ctx": {}}
+       "verbose": False, "keys": False, "ctx": {}}
 
 _ROLE = {"ok": "32", "err": "31", "warn": "33",
          "title": "36", "dim": "90", "acc": "35"}
 
 
-def ui_init(no_color=False, no_clear=False, verbose=False):
+def ui_init(no_color=False, no_clear=False, verbose=False, keys=False):
     """在 main() 里调一次。非 TTY 自动退化（日志/管道场景不画花）。"""
     try:
         _UI["tty"] = bool(sys.stdout.isatty())
@@ -2514,6 +2580,8 @@ def ui_init(no_color=False, no_clear=False, verbose=False):
                         and not os.environ.get("NO_COLOR"))
     _UI["clear"] = bool(_UI["tty"] and not no_clear)
     _UI["verbose"] = bool(verbose)
+    # 单键模式：只做单字符选项，遇到输入法异常会自动退回行模式
+    _UI["keys"] = bool(keys and _UI["tty"])
 
 
 def c(text, role=""):
@@ -2522,6 +2590,30 @@ def c(text, role=""):
     if not (_UI["color"] and code):
         return text
     return "\033[%sm%s\033[0m" % (code, text)
+
+
+def _read_key():
+    """读一个按键（cbreak，无需回车）。读不到返回 None。
+
+    只在真终端里用；某些输入法/软键盘会吞字符或一次送多个字节，
+    读到 None 时调用方会退回行模式，不会把人卡死。
+    """
+    if not (_UI["tty"] and _UI["keys"]):
+        return None
+    try:
+        if not sys.stdin.isatty():
+            return None
+        import termios
+        import tty
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        try:
+            tty.setcbreak(fd)
+            return sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    except Exception:
+        return None
 
 
 def ui_clear():
@@ -3984,14 +4076,40 @@ def menu(prompt, options, default="1", allow_back=True, print_opts=True):
             # 不再让终端从中间硬撕
             log_opt(key, label)
     keys = "/".join(idx.keys())
+    single = _UI["keys"] and _UI["tty"]
     while True:
-        try:
-            v = input(f"\n▸ {prompt}（直接回车 = {default}）"
-                      f"{NAV_HINT}\n  > ").strip()
-        except EOFError:
-            return HOME
+        if single:
+            # 单键模式：按一下就执行，不用回车
+            sys.stdout.write(f"\n▸ {prompt}（回车 = {default}，q 退出）")
+            sys.stdout.write(f"\n  > ")
+            sys.stdout.flush()
+            k = _read_key()
+            if k is None:            # 读不到键 → 本次退回行模式
+                single = False
+                continue
+            if k == "\x03":
+                raise KeyboardInterrupt
+            if k in ("\r", "\n"):
+                v = default
+            elif k in ("q", "Q"):
+                v = HOME
+            elif k in ("b", "B"):
+                v = BACK
+            else:
+                v = k
+            sys.stdout.write((k if k not in ("\r", "\n") else "回车") + "\n")
+            sys.stdout.flush()
+        else:
+            try:
+                v = input(f"\n▸ {prompt}（直接回车 = {default}）"
+                          f"{NAV_HINT}\n  > ").strip()
+            except EOFError:
+                return HOME
         if v == "":
             v = default
+        if single and v not in idx and v not in (BACK, HOME):
+            log(f"  ⚠ 没有这个键，请按 {keys}")
+            continue
         nv = nav(v)
         if nv is BACK:
             return BACK if allow_back else HOME
@@ -4008,6 +4126,13 @@ def pause():
     非 TTY（重定向/日志）直接跳过 —— 否则会把 input() 的报错刷进日志。
     """
     if not _UI["tty"]:
+        return
+    if _UI["keys"]:
+        sys.stdout.write(c("\n  …按任意键继续", "dim"))
+        sys.stdout.flush()
+        _read_key()
+        sys.stdout.write("\n")
+        sys.stdout.flush()
         return
     try:
         input(c("\n  …按回车继续", "dim"))
@@ -8150,6 +8275,8 @@ def build_argparser():
                     help="强制补回：清单记着但磁盘上没有的，全部重新下载（误删时用）")
     ap.add_argument("--verify", action="store_true",
                     help="全量校验：只拉列表比对，补回清单里漏掉的（不重复下载）")
+    ap.add_argument("--keys", action="store_true",
+                    help="单键模式：菜单按一下键就执行，不用回车（手机上有用）")
     ap.add_argument("--no-color", action="store_true",
                     help="关掉颜色（重定向到文件时自动关，无需指定）")
     ap.add_argument("--no-clear", action="store_true",
@@ -8182,7 +8309,7 @@ def main():
     set_blacklist(cfg.get("blacklist") or [])
 
     if len(sys.argv) == 1:
-        ui_init()
+        ui_init(keys=bool(cfg.get("keys")))
         args = interactive(cfg)
         # 向导可能返回 None（比如没配凭据就退出了）。
         # 不管它的话下一行 args.speed 会直接崩，看得人一头雾水。
@@ -8193,7 +8320,8 @@ def main():
         args = ap.parse_args()
         ui_init(getattr(args, "no_color", False),
                 getattr(args, "no_clear", False),
-                getattr(args, "verbose", False))
+                getattr(args, "verbose", False),
+                getattr(args, "keys", False) or bool(cfg.get("keys")))
         if args.diagnose:
             diagnose(cfg)
             return
