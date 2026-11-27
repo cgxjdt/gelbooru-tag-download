@@ -9,6 +9,15 @@ gbdl          # 打开菜单，剩下按提示选
 
 ---
 
+## 界面预览
+
+| 主菜单 | 下载进度 |
+|:---:|:---:|
+| ![主菜单](docs/screenshots/menu.svg) | ![下载进度](docs/screenshots/progress.svg) |
+
+> 两张图都是**由真实终端输出重排版生成**的（不是手绘 mockup），示例目录为 `Gelbooru-demo`。
+> 手机上 40 列左右会显示成这样：主菜单清屏重绘、顶部常驻当前目录与速度档；下载时只刷一行进度，窄屏自动降级不折行。
+
 ## 它解决什么问题
 
 Gelbooru 上一个画师可能有几千张图，网页端只能一页页手点。这个脚本：
@@ -118,10 +127,11 @@ gbdl --diagnose                         # 网络体检
 ## 项目结构
 
 ```
-gelbooru_tag_dl.py     主程序（单文件，全部逻辑）
-termux_setup.sh        Termux 一键安装器（生成 gbdl 命令）
-使用说明.md             新手向手册（安装 / 首次使用 / 故障排查）
-使用说明-详细版.md       详细参考（清单格式、备份机制、全部设置项）
+gelbooru_tag_dl.py            主程序（单文件，全部逻辑）
+termux_setup.sh               Termux 一键安装器（生成 gbdl 命令）
+使用说明.md                    新手向手册（安装 / 首次使用 / 故障排查）
+使用说明-详细版.md              详细参考（清单格式、备份机制、全部设置项）
+docs/screenshots/             界面截图（由真实终端输出生成）
 LICENSE
 ```
 

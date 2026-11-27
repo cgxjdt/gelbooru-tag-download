@@ -942,9 +942,13 @@ def _download_batch(fetcher, posts, out_dir, args, manifest, archived,
 
     def paint():
         if show_bar:
-            progress_write(c(progress_text(base + ok + skip + fail, total,
-                                           fetcher.bytes_got,
-                                           time.time() - t0), "dim"))
+            w = term_cols()
+            # 先裁纯文本，再上色 —— 顺序反了就会被裁成 "…"
+            txt = clip_disp(progress_text(base + ok + skip + fail, total,
+                                          fetcher.bytes_got,
+                                          time.time() - t0, cols=w),
+                            max(8, w - 1))
+            progress_write(c(txt, "dim"))
 
     def record(pid, ani, res, nb):
         nonlocal ok, skip, fail, n_ani, shown
@@ -2571,14 +2575,18 @@ def _dur(sec):
     return "%d天%d时" % (sec // 86400, sec % 86400 // 3600)
 
 
-def progress_text(done, total, nbytes, elapsed, fail=0):
+def progress_text(done, total, nbytes, elapsed, fail=0, cols=None):
     """下载进度那一行。
 
     做法：先把「除进度条以外的部分」拼好，剩下的列数才给进度条，
     拼完再按实际显示宽度校验一次 —— 保证任何屏宽都不折行
     （折行之后 \r 只回退一行，屏幕会一行行往上堆）。
     """
-    cols = max(20, term_cols())
+    # 宽度由调用方传进来，保证「算宽度」和「裁剪」用的是同一个值。
+    # 之前两处各调一次 term_cols()，缓存抖动时一个拿到 60、一个拿到 58，
+    # 结果 ETA 尾巴被裁成 "…"（实测踩过）。
+    # 目标宽度 = 屏宽 - 1（留最后一列，避免终端自动折行）
+    cols = max(20, (cols or term_cols()) - 1)
     rate = (nbytes / elapsed) if elapsed > 0.5 else 0
     rate_s = "%s/s" % human(int(rate))
     head = "%d/%s" % (done, total if total else "?")
@@ -2616,11 +2624,15 @@ def progress_text(done, total, nbytes, elapsed, fail=0):
 
 
 def progress_write(text):
-    """原地刷新一行。非 TTY 返回 False，让调用方改走逐行输出。"""
+    """原地刷新一行。非 TTY 返回 False，让调用方改走逐行输出。
+
+    传进来的必须是「已按显示宽度裁好的**纯文本**」：带 \\033[..m 的串
+    不能直接量宽度（转义字符会被算成可见列），上色后再裁就会把
+    末尾裁成 "…"（这个坑实测踩过两次）。
+    """
     if not _UI["tty"]:
         return False
-    txt = clip_disp(text, max(8, term_cols() - 1))
-    sys.stdout.write("\r" + txt + "\033[K")
+    sys.stdout.write("\r" + text + "\033[K")
     sys.stdout.flush()
     return True
 
