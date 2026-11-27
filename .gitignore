@@ -1,0 +1,50 @@
+# ── 凭据 / 本地配置（绝不能进仓库）────────────────────────────
+.gelbooru_dl.json
+.gbdl*.lock
+
+# ── 下载产物：万一根目录搞错，也别把几十 GB 图片带进仓库 ──────
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.webp
+*.avif
+*.gif
+*.apng
+*.mp4
+*.webm
+*.avi
+*.mov
+*.mkv
+*.m4v
+*.mpg
+*.mpeg
+*.zip
+*.part
+
+# ── 运行期清单 / 断点 / 队列 ──────────────────────────────────
+tag_manifest.json
+.dl_state.json
+.task.json
+.batch_queue.json
+.manifest_backup/
+1上传/
+总索引.txt
+
+# ── Python ─────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# ── 构建产物 ──────────────────────────────────────────────────
+dist/
+build/
+
+# ── 编辑器 / 系统 ─────────────────────────────────────────────
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
